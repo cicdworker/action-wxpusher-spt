@@ -1,0 +1,23 @@
+name: Test failure notification
+on:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Example check (replace with your own trusted check)
+        run: test 1 = 1
+  notify:
+    needs: check
+    if: failure() && !cancelled() && needs.check.result == 'failure' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - uses: cicdworker/action-wxpusher-spt@410974548320c813b303fc4f09823d2f43a4dd40 # v1.0.0
+        with:
+          spt: ${{ secrets.WXPUSHER_SPT }}
+          summary: "CI failed"
+          message: "Check CI run #${{ github.run_number }}"

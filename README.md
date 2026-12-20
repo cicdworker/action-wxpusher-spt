@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - uses: cicdworker/action-wxpusher-spt@v1.0.0
+      - uses: cicdworker/action-wxpusher-spt@410974548320c813b303fc4f09823d2f43a4dd40 # v1.0.0
         with:
           spt: ${{ secrets.WXPUSHER_SPT }}
           message: "Manual check #${{ github.run_number }}"
@@ -43,7 +43,7 @@ Add this job under `jobs` in a workflow that runs on trusted pushes to a protect
     permissions: {}
     timeout-minutes: 2
     steps:
-      - uses: cicdworker/action-wxpusher-spt@v1.0.0
+      - uses: cicdworker/action-wxpusher-spt@410974548320c813b303fc4f09823d2f43a4dd40 # v1.0.0
         with:
           spt: ${{ secrets.WXPUSHER_SPT }}
           summary: "CI failed"

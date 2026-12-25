@@ -1,0 +1,143 @@
+name: Daily docs check
+
+on:
+  schedule:
+    - cron: '17 22 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: docs-check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scan docs index
+    if: >-
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      broken: ${{ steps.inspect.outputs.broken }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Inspect tracked targets
+        id: inspect
+        shell: bash
+        run: |
+          code=0
+          python3 -I -B -S examples/check-docs.py || code=$?
+          if [[ "$code" == 3 ]]; then
+            echo 'broken=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$code"
+      - name: Mark broken index
+        if: steps.inspect.outputs.broken == 'true'
+        run: exit 1
+
+  gate:
+    needs: scan
+    if: >-
+      failure() && !cancelled() && needs.scan.result == 'failure' &&
+      needs.scan.outputs.broken == 'true' && github.event_name == 'schedule' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      github.run_attempt == '1' && vars.WXPUSHER_DOCS_ALERTS == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    outputs:
+      alert: ${{ steps.history.outputs.alert }}
+    steps:
+      - name: Check previous scheduled scan
+        id: history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: python
+        run: |
+          from datetime import datetime, timedelta
+          import json
+          import os
+          import subprocess
+
+
+          def should_alert(runs, previous_jobs, current_id, branch):
+              if len(runs) != 2:
+                  return False
+              now, prior = runs
+              age = datetime.strptime(now['created_at'], '%Y-%m-%dT%H:%M:%SZ') - datetime.strptime(
+                  prior['created_at'], '%Y-%m-%dT%H:%M:%SZ')
+              if not (timedelta(hours=12) < age < timedelta(hours=36)
+                      and now["id"] == current_id and now["run_number"] > prior["run_number"]
+                      and now["workflow_id"] == prior["workflow_id"]
+                      and now["status"] == "in_progress"
+                      and prior["status"] == "completed" and prior["conclusion"] == "success"
+                      and all(r["head_branch"] == branch and r["event"] == "schedule"
+                              and r["run_attempt"] == 1 for r in runs)):
+                  return False
+              return any(
+                  job["run_id"] == prior["id"] and job["name"] == "Scan docs index"
+                  and job["conclusion"] == "success"
+                  and any(s["name"] == "Inspect tracked targets" and s["conclusion"] == "success"
+                          for s in job["steps"])
+                  for job in previous_jobs
+              )
+
+
+          def api(route, *args):
+              data = subprocess.run(
+                  ["gh", "api", "--method", "GET",
+                   "repos/" + os.environ["GITHUB_REPOSITORY"] + "/actions/" + route, *args],
+                  check=True, capture_output=True, timeout=20,
+              )
+              return json.loads(data.stdout)
+
+
+          def main():
+              branch = os.environ["DEFAULT_BRANCH"]
+              current = int(os.environ["GITHUB_RUN_ID"])
+              runs = api("workflows/docs-check.yml/runs", "-f", "event=schedule",
+                         "-f", "branch=" + branch, "-F", "per_page=2")["workflow_runs"]
+              if not runs or runs[0]["id"] != current:
+                  raise RuntimeError("Current run not visible as newest scheduled run")
+              tasks = []
+              if len(runs) == 2 and runs[1]["conclusion"] == "success":
+                  tasks = api("runs/" + str(int(runs[1]["id"])) + "/attempts/1/jobs")["jobs"]
+              flag = should_alert(runs, tasks, current, branch)
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  print("alert=" + ("true" if flag else "false"), file=output)
+              print("Confirmed healthy to broken transition." if flag else "No confirmed transition.")
+
+
+          if __name__ == "__main__":
+              try:
+                  main()
+              except Exception:
+                  raise SystemExit("No alert. Could not verify recent scheduled runs.")
+
+  notify:
+    needs: gate
+    if: >-
+      !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.alert == 'true' &&
+      github.event_name == 'schedule' && github.run_attempt == '1' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      vars.WXPUSHER_DOCS_ALERTS == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: docs-alerts
+    permissions: {}
+    steps:
+      - uses: cicdworker/action-wxpusher-spt@410974548320c813b303fc4f09823d2f43a4dd40 # v1.0.0
+        with:
+          spt: ${{ secrets.WXPUSHER_DOCS_SPT }}
+          summary: 文档索引有失效链接
+          message: "请查看 Daily docs check 第 ${{ github.run_number }} 次运行的扫描步骤，按行号修复文档索引。"

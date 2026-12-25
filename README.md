@@ -6,6 +6,8 @@ Send one personal notification from a trusted workflow using a [WxPusher Simple 
 
 [为什么提醒步骤报错，手机却可能已经收到消息？](examples/replay.md) 用六组离线示例对比请求前、请求中和受理后的失败。无需配置令牌。
 
+[文档改名后，如何只在索引刚失效时提醒自己？](examples/docs-check.md) 用五天合成记录离线演练，手动检查和恢复时保持安静。
+
 ## 第一次收件 / First notification
 
 1. 从 [WxPusher 官网](https://wxpusher.zjiecode.com/?utm_source=github&utm_medium=integration&utm_campaign=action-spt-202612&utm_content=home) 获取客户端。在「我的 → SPT」查看个人令牌。[首次收件演示](https://wxpusher.zjiecode.com/tutorials/simple.html)

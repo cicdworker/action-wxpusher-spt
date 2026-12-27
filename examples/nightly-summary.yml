@@ -1,0 +1,70 @@
+# Manual practice only. Deliberate failures turn the run red.
+# Copy only the notify job into a separate, trusted scheduled workflow.
+name: Nightly summary practice
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Choose which checks fail. Manual runs never send a notification."
+        required: true
+        type: choice
+        default: pass
+        options: [pass, unit, both, package]
+permissions: {}
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Simulate unit tests
+        env:
+          SHOULD_FAIL: ${{ inputs.scenario == 'unit' || inputs.scenario == 'both' }}
+        run: test "$SHOULD_FAIL" = false
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Simulate lint
+        env:
+          SHOULD_FAIL: ${{ inputs.scenario == 'both' }}
+        run: test "$SHOULD_FAIL" = false
+
+  package:
+    needs: [unit, lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Simulate packaging
+        env:
+          SHOULD_FAIL: ${{ inputs.scenario == 'package' }}
+        run: test "$SHOULD_FAIL" = false
+
+  notify:
+    needs: [unit, lint, package]
+    if: >-
+      failure() && !cancelled() &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
+      (needs.unit.result == 'failure' || needs.lint.result == 'failure' || needs.package.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    env:
+      CHECK_RESULTS: >-
+        #${{ github.run_number }} attempt ${{ github.run_attempt }}
+        unit=${{ needs.unit.result }}
+        lint=${{ needs.lint.result }}
+        package=${{ needs.package.result }}
+    steps:
+      - name: Preview the combined result
+        run: printf '%s\n' "$CHECK_RESULTS"
+      - name: Notify once on the first scheduled attempt when explicitly enabled
+        if: >-
+          github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
+          github.run_attempt == '1' && vars.WXPUSHER_NIGHTLY_SUMMARY == 'send'
+        uses: cicdworker/action-wxpusher-spt@410974548320c813b303fc4f09823d2f43a4dd40 # v1.0.0
+        with:
+          spt: ${{ secrets.WXPUSHER_SPT }}
+          summary: "Nightly checks failed"
+          message: ${{ env.CHECK_RESULTS }}

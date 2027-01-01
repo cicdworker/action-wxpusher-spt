@@ -1,0 +1,21 @@
+name: WxPusher preview
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - id: check
+        uses: cicdworker/action-wxpusher-spt@a38ef6ecfd95a27c88479764ca4ecc81e1165d2d
+        with:
+          mode: preview
+          message: "Build check failed"
+      - name: Verify preview
+        env:
+          PREVIEWED: ${{ steps.check.outputs.previewed }}
+          ACCEPTED: ${{ steps.check.outputs.accepted }}
+        run: |
+          test "$PREVIEWED" = "true"
+          test -z "$ACCEPTED"
+          echo "Preview passed. No notification requested."

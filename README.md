@@ -8,6 +8,14 @@ Send one personal notification from a trusted workflow using a [WxPusher Simple 
 
 [文档改名后，如何只在索引刚失效时提醒自己？](examples/docs-check.md) 用五天合成记录离线演练，手动检查和恢复时保持安静。
 
+## 先预览，再决定是否发送
+
+[GitHub 手动预览](examples/github-preview.yml) · [Gitea 手动预览](examples/gitea-preview.yml) · [Gitea 只在主分支检查失败时提醒](examples/gitea.md)
+
+从 v1.1.0 起，可以完全省略 `spt` 并显式设置 `mode: preview`。这会检查正文、摘要和步骤输出，不请求推送接口。预览通过时只有 `previewed=true`，没有受理回执。**原来省略 mode 的工作流仍会发送。** 旧版不识别预览模式，使用上方示例固定的新提交，不要把带令牌的发送步骤直接改成预览。
+
+For a token-free test, copy the GitHub example into `.github/workflows/` or the Gitea example into `.gitea/workflows/` on a trusted default branch and run it manually. Use a runner with Node.js 24 support. Check the runner label and remote action policy first. The runner may log inputs. Use synthetic text only.
+
 ## 第一次收件 / First notification
 
 1. 从 [WxPusher 官网](https://wxpusher.zjiecode.com/?utm_source=github&utm_medium=integration&utm_campaign=action-spt-202612&utm_content=home) 获取客户端。在「我的 → SPT」查看个人令牌。[首次收件演示](https://wxpusher.zjiecode.com/tutorials/simple.html)
@@ -27,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - uses: cicdworker/action-wxpusher-spt@410974548320c813b303fc4f09823d2f43a4dd40 # v1.0.0
+      - uses: cicdworker/action-wxpusher-spt@a38ef6ecfd95a27c88479764ca4ecc81e1165d2d # v1.1.0 runtime
         with:
           spt: ${{ secrets.WXPUSHER_SPT }}
           message: "Manual check #${{ github.run_number }}"
@@ -47,7 +55,7 @@ Add this job under `jobs` in a workflow that runs on trusted pushes to a protect
     permissions: {}
     timeout-minutes: 2
     steps:
-      - uses: cicdworker/action-wxpusher-spt@410974548320c813b303fc4f09823d2f43a4dd40 # v1.0.0
+      - uses: cicdworker/action-wxpusher-spt@a38ef6ecfd95a27c88479764ca4ecc81e1165d2d # v1.1.0 runtime
         with:
           spt: ${{ secrets.WXPUSHER_SPT }}
           summary: "CI failed"
@@ -58,13 +66,14 @@ Add this job under `jobs` in a workflow that runs on trusted pushes to a protect
 
 | Input | Purpose |
 | --- | --- |
-| `spt` | Required. A single personal Simple Push Token supplied through a secret. |
+| `mode` | `send` by default. Use `preview` to check the message without sending. |
+| `spt` | One personal Simple Push Token from a secret for send mode. Omit for preview. |
 | `message` | Required. Nonblank plain text, up to 40,000 UTF-16 code units and 65,535 UTF-8 bytes. Keep it short. The service can impose additional limits. |
 | `summary` | Optional. Up to 100 UTF-16 code units. |
 
 `accepted=true` 表示接口和唯一的收件目标都返回了受理码。是否到达设备请查看客户端。超时后先查收件记录，避免重复通知。不要在消息中加入完整日志、密钥、提交说明或个人信息。
 
-The action sends the token, plain text and optional summary to the fixed WxPusher HTTPS endpoint. It uses a ten-second timeout, rejects redirects and never retries automatically. Only an HTTP success with code `1000` for both the request and the single recipient produces the output `accepted=true`. Check the inbox before retrying a timeout. A failure to write the output after acceptance also fails the step.
+The action sends the token, plain text and optional summary to the fixed WxPusher HTTPS endpoint. It uses a ten-second timeout, rejects redirects and never retries automatically. Both the request and the single recipient must return code `1000` over a successful HTTP response. Any `success` flag present must be the boolean `true` for `accepted=true` to be written. Check the inbox before retrying a timeout. A failure to write the output after acceptance also fails the step.
 
 Keep the token out of source, screenshots and logs. Use only trusted workflows and static message templates. Never expose secrets to untrusted pull requests or execute untrusted code in the notification job. Rotate any exposed token in the client and update the secret. These examples need no checkout or repository permissions.
 

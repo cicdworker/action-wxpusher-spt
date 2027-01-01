@@ -1,9 +1,13 @@
 name: WxPusher Simple Push
 description: Send one plain-text notification using a personal WxPusher Simple Push Token.
 inputs:
+  mode:
+    description: 'Use preview to validate the message without a token or a request. Default: send.'
+    required: false
+    default: send
   spt:
-    description: A single Simple Push Token supplied from GitHub Actions secrets.
-    required: true
+    description: 'Required for send. Supply one personal token from a secret. Omit for preview.'
+    required: false
   message:
     description: Plain-text notification body.
     required: true
@@ -11,6 +15,8 @@ inputs:
     description: Optional short notification summary (up to 100 UTF-16 code units).
     required: false
 outputs:
+  previewed:
+    description: 'true only for a validated preview, never a receipt.'
   accepted:
     description: 'true when WxPusher accepts the request for the recipient. This does not confirm device delivery.'
 runs:

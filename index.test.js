@@ -100,3 +100,61 @@ test('distinguishes output failure from a rejected notification', async () => {
   const invoke = run(env, async () => accepted(), () => { throw new Error('SPT_demo'); });
   await assert.rejects(invoke, /^Error: WxPusher accepted the request, but the output could not be written\.$/);
 });
+
+test('preview needs only a message and writes one non-receipt flag', async () => {
+  const writes = [];
+  await run({
+    INPUT_MODE: 'preview', INPUT_MESSAGE: 'Only a preview', GITHUB_OUTPUT: 'result',
+  }, undefined, (...args) => writes.push(args));
+  assert.deepEqual(writes, [['result', 'previewed=true\n']]);
+});
+
+test('preview output failure exposes no content and cannot send', async () => {
+  const inputs = { ...env, INPUT_MODE: 'preview', INPUT_SPT: '' };
+  await assert.rejects(run(inputs, undefined, () => { throw new Error('private output'); }), {
+    message: 'Preview output could not be written. No request was made.',
+  });
+});
+
+for (const [label, patch] of [
+  ['unexpected secret', {}],
+  ['empty message', { INPUT_SPT: '', INPUT_MESSAGE: '  ' }],
+  ['long message', { INPUT_SPT: '', INPUT_MESSAGE: '测'.repeat(21846) }],
+  ['long summary', { INPUT_SPT: '', INPUT_SUMMARY: 'x'.repeat(101) }],
+  ['missing output', { INPUT_SPT: '', GITHUB_OUTPUT: '' }],
+  ['blank mode', { INPUT_MODE: '' }],
+  ['unrecognized mode', { INPUT_MODE: 'PREVIEW' }],
+  ['padded mode', { INPUT_MODE: ' send' }],
+  ['send with no token', { INPUT_MODE: 'send', INPUT_SPT: '' }],
+]) {
+  test('stops before dispatch on ' + label, async () => {
+    const { calls, outputs, invoke } = harness();
+    await assert.rejects(invoke({ INPUT_MODE: 'preview', ...patch }),
+      e => !e.message.includes(env.INPUT_SPT) && !e.message.includes(env.INPUT_MESSAGE));
+    assert.deepEqual([calls, outputs], [[], []]);
+  });
+}
+
+test('explicit send accepts a consistent response', async () => {
+  const { calls, outputs, invoke } = harness(() => Response.json({
+    code: 1000, success: true, data: [{ code: 1000, success: true }],
+  }));
+  await invoke({ INPUT_MODE: 'send' });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(outputs, [['synthetic-output', 'accepted=true\n']]);
+});
+
+for (const flag of [false, null, 0, 'true', 'false']) {
+  for (const level of ['request', 'recipient']) {
+    test('rejects inconsistent ' + level + ' flag ' + JSON.stringify(flag), async () => {
+      const data = { code: 1000, data: [{ code: 1000 }] };
+      (level === 'request' ? data : data.data[0]).success = flag;
+      const { calls, outputs, invoke } = harness(() => Response.json(data));
+      await assert.rejects(invoke(), {
+        message: 'WxPusher did not confirm acceptance for one recipient.',
+      });
+      assert.equal(calls.length, 1);
+      assert.deepEqual(outputs, []);
+    });
+  }
+}

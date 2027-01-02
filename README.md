@@ -8,6 +8,8 @@ Send one personal notification from a trusted workflow using a [WxPusher Simple 
 
 [文档改名后，如何只在索引刚失效时提醒自己？](examples/docs-check.md) 用五天合成记录离线演练，手动检查和恢复时保持安静。
 
+[Playwright 合并报告返回 0，为什么还要提醒？](examples/playwright.md) 用两条临时用例重现缺片和测试失败，再用一个作业汇总。
+
 ## 先预览，再决定是否发送
 
 [GitHub 手动预览](examples/github-preview.yml) · [Gitea 手动预览](examples/gitea-preview.yml) · [Gitea 只在主分支检查失败时提醒](examples/gitea.md)
